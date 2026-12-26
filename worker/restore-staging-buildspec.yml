@@ -23,7 +23,7 @@ phases:
 
         mkdir -p "$EXTRACT_DIR"
 
-        echo "Downloading the selected backup from S3."
+        echo "Downloading selected backup from S3."
 
         aws s3 cp \
           "s3://${BACKUP_BUCKET}/${BACKUP_KEY}" \
@@ -62,12 +62,40 @@ phases:
 
         echo "All required files are present."
 
-        echo "Checking SQL for potentially destructive statements."
+        echo "===== SQL OBJECT INVENTORY ====="
+
+        for PATTERN in \
+          'CREATE TABLE' \
+          'CREATE FUNCTION' \
+          'CREATE TRIGGER' \
+          'CREATE POLICY' \
+          'CREATE TYPE' \
+          'CREATE EXTENSION' \
+          'CREATE SCHEMA' \
+          'CREATE INDEX'
+        do
+          COUNT=$(grep -RciE "$PATTERN" "$EXTRACT_DIR" \
+            --include="*.sql" | awk -F: '{s+=$NF} END {print s+0}')
+          echo "$PATTERN: $COUNT"
+        done
+
+        echo "===== SUPABASE DEPENDENCIES ====="
 
         grep -RniE \
-          '(^|[;[:space:]])(DROP|TRUNCATE|DELETE|ALTER SYSTEM)[[:space:]]' \
+          'auth\.|storage\.|auth.uid|auth.role|auth.jwt|supabase_realtime|service_role|authenticated|anon' \
+          "$EXTRACT_DIR" --include="*.sql" | head -100 || true
+
+        echo "===== EXTENSIONS AND SCHEMAS ====="
+
+        grep -RniE \
+          'CREATE EXTENSION|CREATE SCHEMA' \
           "$EXTRACT_DIR" --include="*.sql" || true
+
+        echo "===== INVENTORY COMPLETED ====="
 
         echo "READ-ONLY INSPECTION COMPLETED."
         echo "No SQL was executed."
         echo "No database connection was made."
+
+artifacts:
+  files: []
