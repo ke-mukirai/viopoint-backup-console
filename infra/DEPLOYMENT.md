@@ -185,16 +185,25 @@ Until these checks pass, school backup functionality must be considered experime
 
 The API is built from the `backend/` directory.
 
+<<<<<<< HEAD
 Build command:
+=======
+Build command (from the repository root, in AWS CloudShell or another Node.js 22+ environment):
+>>>>>>> 51c82de (second push)
 
 ```bash
-cd backend
-npm install --omit=dev
-zip -r ../viopoint-backup-api.zip .
+bash backend/build-lambda.sh
 ```
+
+<<<<<<< HEAD
+Create a Lambda function with:
+
+=======
+This installs production dependencies, runs the handler syntax check, and creates `viopoint-backup-api.zip` at the repository root. The ZIP contains `src/handler.js`, `package.json`, and `node_modules/` at its root. Upload that ZIP to Lambda. Do not upload the source-repository ZIP directly as the Lambda deployment package.
 
 Create a Lambda function with:
 
+>>>>>>> 51c82de (second push)
 | Setting | Value |
 |---|---|
 | Runtime | Node.js 22 |
