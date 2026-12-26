@@ -23,8 +23,11 @@ phases:
       - test -n "$BACKUP_BUCKET" || (echo "BACKUP_BUCKET is missing" && exit 1)
       - test -n "$BACKUP_KMS_KEY_ARN" || (echo "BACKUP_KMS_KEY_ARN is missing" && exit 1)
       - test -n "$BACKUP_SCOPE" || (echo "BACKUP_SCOPE is missing" && exit 1)
+      - test "$BACKUP_SCOPE" = "all" || (echo "Only full backups are currently enabled" && exit 1)
       - supabase --version
       - psql --version
+      - docker --version
+      - docker info
 
   build:
     commands:
