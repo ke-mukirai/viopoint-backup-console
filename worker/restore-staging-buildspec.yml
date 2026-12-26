@@ -13,7 +13,7 @@ phases:
       - |
         set -euo pipefail
 
-        echo "Starting read-only SQL inventory."
+        echo "===== STARTING STAGING PREFLIGHT ====="
 
         WORK_DIR="$(mktemp -d)"
         CONTAINER_NAME="vpa-restore-test-$$"
@@ -25,10 +25,14 @@ phases:
 
         mkdir -p "$EXTRACT_DIR"
 
+        echo "===== DOWNLOAD EXISTING BACKUP ====="
+
         aws s3 cp \
           "s3://${BACKUP_BUCKET}/${BACKUP_KEY}" \
           "$ARCHIVE" \
           --only-show-errors
+
+        echo "===== VERIFY BACKUP CHECKSUM ====="
 
         ACTUAL_SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 
@@ -37,7 +41,9 @@ phases:
           exit 1
         fi
 
-        echo "Checksum verified."
+        echo "Backup checksum verified."
+
+        echo "===== EXTRACT ARCHIVE ====="
 
         tar -tzf "$ARCHIVE" >/dev/null
         tar -xzf "$ARCHIVE" -C "$EXTRACT_DIR"
@@ -53,14 +59,16 @@ phases:
         DATA="$(find "$EXTRACT_DIR" -type f -name data.sql -print -quit)"
         ROLES="$(find "$EXTRACT_DIR" -type f -name roles.sql -print -quit)"
 
-        echo "===== OBJECT COUNTS ====="
+        echo "All expected SQL files found."
 
         count_pattern() {
           PATTERN="$1"
           FILE="$2"
-          COUNT="$( (grep -Eic "$PATTERN" "$FILE" || true) )"
+          COUNT="$(grep -Eic "$PATTERN" "$FILE" || true)"
           echo "$COUNT"
         }
+
+        echo "===== SQL OBJECT COUNTS ====="
 
         echo "Tables: $(count_pattern 'CREATE TABLE' "$SCHEMA")"
         echo "Functions: $(count_pattern 'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?FUNCTION' "$SCHEMA")"
@@ -72,16 +80,19 @@ phases:
         echo "Schemas: $(count_pattern 'CREATE SCHEMA' "$SCHEMA")"
 
         echo "===== FUNCTION DEFINITIONS ====="
+
         grep -Ein \
           'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?FUNCTION' \
           "$SCHEMA" || true
 
         echo "===== TRIGGER DEFINITIONS ====="
+
         grep -Ein \
           'CREATE[[:space:]]+(CONSTRAINT[[:space:]]+)?TRIGGER' \
           "$SCHEMA" || true
 
-        echo "===== AUTH AND STORAGE REFERENCES ====="
+        echo "===== AUTH AND STORAGE DEPENDENCIES ====="
+
         for TERM in \
           'auth\.' \
           'storage\.' \
@@ -96,14 +107,37 @@ phases:
         done
 
         echo "===== ROLE DEFINITIONS ====="
+
         cat "$ROLES"
 
-        echo "===== EXTERNAL SCHEMA REFERENCES ====="
-        grep -Ein \
-          '(auth|storage|extensions|realtime)\.' \
-          "$SCHEMA" | head -100 || true
+        echo "===== SCHEMA COMMAND PREFLIGHT ====="
 
-        echo "===== DOCKER TEST ====="
+        echo "--- Potentially destructive SQL statements ---"
+
+        grep -Ein \
+          '^[[:space:]]*(DROP[[:space:]]+(DATABASE|SCHEMA|TABLE|ROLE)|TRUNCATE|DELETE[[:space:]]+FROM|ALTER[[:space:]]+SYSTEM|COPY[[:space:]].*PROGRAM)' \
+          "$SCHEMA" || true
+
+        echo "--- Role creation and alteration ---"
+
+        grep -Ein \
+          '^[[:space:]]*(CREATE|ALTER)[[:space:]]+ROLE' \
+          "$SCHEMA" || true
+
+        echo "--- Grants, revocations, policies and default privileges ---"
+
+        grep -Ein \
+          '^[[:space:]]*(GRANT|REVOKE|CREATE POLICY|ALTER DEFAULT PRIVILEGES)' \
+          "$SCHEMA" | head -200 || true
+
+        echo "--- Referenced schemas and objects ---"
+
+        grep -Eo \
+          '[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*' \
+          "$SCHEMA" | sort -u || true
+
+        echo "===== DOCKER ENVIRONMENT TEST ====="
+
         docker --version
         docker info
 
@@ -135,11 +169,12 @@ phases:
         docker exec "$CONTAINER_NAME" \
           psql -U postgres -d restore_test -c "SELECT version();"
 
-        echo "Disposable PostgreSQL 17 test passed."
-
-        echo "===== INVENTORY COMPLETE ====="
+        echo "===== PREFLIGHT COMPLETE ====="
         echo "Backup checksum verified."
+        echo "SQL files inspected."
+        echo "Potentially destructive statements listed for review."
         echo "No backup SQL was executed."
+        echo "No backup roles were imported."
         echo "No production database connection was made."
         echo "Disposable PostgreSQL container will be removed."
 
