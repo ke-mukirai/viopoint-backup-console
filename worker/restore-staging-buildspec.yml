@@ -1,0 +1,73 @@
+
+version: 0.2
+
+env:
+  variables:
+    BACKUP_BUCKET: "viopoint-backup-storage-2026"
+    BACKUP_KEY: "viopoint/backups/63d60d43-3dfb-4df2-a60e-2db9a0ceb6fc/backup.tar.gz"
+    EXPECTED_SHA256: "65e59e70f2bc432e443cfaee219febe8f04134c6f50c3f9ce0d8cc82f542816c"
+
+phases:
+  build:
+    commands:
+      - |
+        set -euo pipefail
+
+        echo "Starting read-only staging archive inspection."
+
+        WORK_DIR="$(mktemp -d)"
+        trap 'rm -rf "$WORK_DIR"' EXIT
+
+        ARCHIVE="$WORK_DIR/backup.tar.gz"
+        EXTRACT_DIR="$WORK_DIR/extracted"
+
+        mkdir -p "$EXTRACT_DIR"
+
+        echo "Downloading the selected backup from S3."
+
+        aws s3 cp \
+          "s3://${BACKUP_BUCKET}/${BACKUP_KEY}" \
+          "$ARCHIVE" \
+          --only-show-errors
+
+        echo "Checking SHA-256."
+
+        ACTUAL_SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+
+        if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+          echo "ERROR: Backup checksum does not match."
+          exit 1
+        fi
+
+        echo "Checksum verified."
+
+        echo "Checking archive integrity."
+
+        tar -tzf "$ARCHIVE"
+
+        echo "Extracting files for inspection only."
+
+        tar -xzf "$ARCHIVE" -C "$EXTRACT_DIR"
+
+        echo "Checking required SQL files."
+
+        find "$EXTRACT_DIR" -type f -print
+
+        for FILE in schema.sql data.sql roles.sql; do
+          if ! find "$EXTRACT_DIR" -type f -name "$FILE" | grep -q .; then
+            echo "ERROR: Missing $FILE"
+            exit 1
+          fi
+        done
+
+        echo "All required files are present."
+
+        echo "Checking SQL for potentially destructive statements."
+
+        grep -RniE \
+          '(^|[;[:space:]])(DROP|TRUNCATE|DELETE|ALTER SYSTEM)[[:space:]]' \
+          "$EXTRACT_DIR" --include="*.sql" || true
+
+        echo "READ-ONLY INSPECTION COMPLETED."
+        echo "No SQL was executed."
+        echo "No database connection was made."
