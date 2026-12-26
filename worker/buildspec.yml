@@ -1,11 +1,11 @@
+
 version: 0.2
 
-# Configure this CodeBuild project with Privileged mode enabled.
-# DATABASE_URL is injected from Secrets Manager and is never written to logs.
+# DATABASE_URL is injected securely from AWS Systems Manager Parameter Store.
 env:
   shell: bash
-  secrets-manager:
-    DATABASE_URL: "viopoint/backup/supabase:database_url"
+  parameter-store:
+    DATABASE_URL: "/viopoint/backup/database_url"
 
 phases:
   install:
@@ -16,14 +16,16 @@ phases:
       - npm install --global supabase@3.5.0
       - apt-get update -qq
       - apt-get install -y -qq postgresql-client
+
   pre_build:
     commands:
-      - test -n "$DATABASE_URL" || (echo "DATABASE_URL secret is missing" && exit 1)
+      - test -n "$DATABASE_URL" || (echo "DATABASE_URL parameter is missing" && exit 1)
       - test -n "$BACKUP_BUCKET" || (echo "BACKUP_BUCKET is missing" && exit 1)
       - test -n "$BACKUP_KMS_KEY_ARN" || (echo "BACKUP_KMS_KEY_ARN is missing" && exit 1)
       - test -n "$BACKUP_SCOPE" || (echo "BACKUP_SCOPE is missing" && exit 1)
       - supabase --version
       - psql --version
+
   build:
     commands:
       - python3 worker/backup_worker.py
