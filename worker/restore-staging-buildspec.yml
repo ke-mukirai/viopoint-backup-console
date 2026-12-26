@@ -74,8 +74,12 @@ phases:
           'CREATE SCHEMA' \
           'CREATE INDEX'
         do
-          COUNT=$(grep -RciE "$PATTERN" "$EXTRACT_DIR" \
-            --include="*.sql" | awk -F: '{s+=$NF} END {print s+0}')
+          COUNT=$(
+            (grep -RciE "$PATTERN" "$EXTRACT_DIR" \
+              --include="*.sql" || true) |
+              awk -F: '{s+=$NF} END {print s+0}'
+          )
+
           echo "$PATTERN: $COUNT"
         done
 
