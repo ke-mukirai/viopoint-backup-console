@@ -13,7 +13,7 @@ phases:
       - |
         set -euo pipefail
 
-        echo "Starting read-only staging archive inspection."
+        echo "Starting read-only SQL inventory."
 
         WORK_DIR="$(mktemp -d)"
         trap 'rm -rf "$WORK_DIR"' EXIT
@@ -23,35 +23,22 @@ phases:
 
         mkdir -p "$EXTRACT_DIR"
 
-        echo "Downloading selected backup from S3."
-
         aws s3 cp \
           "s3://${BACKUP_BUCKET}/${BACKUP_KEY}" \
           "$ARCHIVE" \
           --only-show-errors
 
-        echo "Checking SHA-256."
-
         ACTUAL_SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 
         if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
-          echo "ERROR: Backup checksum does not match."
+          echo "ERROR: Backup checksum mismatch."
           exit 1
         fi
 
         echo "Checksum verified."
 
-        echo "Checking archive integrity."
-
-        tar -tzf "$ARCHIVE"
-
-        echo "Extracting files for inspection only."
-
+        tar -tzf "$ARCHIVE" >/dev/null
         tar -xzf "$ARCHIVE" -C "$EXTRACT_DIR"
-
-        echo "Checking required SQL files."
-
-        find "$EXTRACT_DIR" -type f -print
 
         for FILE in schema.sql data.sql roles.sql; do
           if ! find "$EXTRACT_DIR" -type f -name "$FILE" | grep -q .; then
@@ -60,46 +47,76 @@ phases:
           fi
         done
 
-        echo "All required files are present."
+        SCHEMA="$(find "$EXTRACT_DIR" -type f -name schema.sql -print -quit)"
+        DATA="$(find "$EXTRACT_DIR" -type f -name data.sql -print -quit)"
+        ROLES="$(find "$EXTRACT_DIR" -type f -name roles.sql -print -quit)"
 
-        echo "===== SQL OBJECT INVENTORY ====="
+        echo "===== OBJECT COUNTS ====="
 
-        for PATTERN in \
-          'CREATE TABLE' \
-          'CREATE FUNCTION' \
-          'CREATE TRIGGER' \
-          'CREATE POLICY' \
-          'CREATE TYPE' \
-          'CREATE EXTENSION' \
-          'CREATE SCHEMA' \
-          'CREATE INDEX'
+        count_pattern() {
+          PATTERN="$1"
+          FILE="$2"
+          COUNT="$( (grep -Eic "$PATTERN" "$FILE" || true) )"
+          echo "$COUNT"
+        }
+
+        echo "Tables: $(count_pattern 'CREATE TABLE' "$SCHEMA")"
+
+        echo "Functions: $(count_pattern 'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?FUNCTION' "$SCHEMA")"
+
+        echo "Triggers: $(count_pattern 'CREATE[[:space:]]+(CONSTRAINT[[:space:]]+)?TRIGGER' "$SCHEMA")"
+
+        echo "Policies: $(count_pattern 'CREATE POLICY' "$SCHEMA")"
+
+        echo "Indexes: $(count_pattern 'CREATE[[:space:]]+(UNIQUE[[:space:]]+)?INDEX' "$SCHEMA")"
+
+        echo "Types: $(count_pattern 'CREATE TYPE' "$SCHEMA")"
+
+        echo "Extensions: $(count_pattern 'CREATE EXTENSION' "$SCHEMA")"
+
+        echo "Schemas: $(count_pattern 'CREATE SCHEMA' "$SCHEMA")"
+
+        echo "===== FUNCTION DEFINITIONS ====="
+
+        grep -Ein \
+          'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?FUNCTION' \
+          "$SCHEMA" || true
+
+        echo "===== TRIGGER DEFINITIONS ====="
+
+        grep -Ein \
+          'CREATE[[:space:]]+(CONSTRAINT[[:space:]]+)?TRIGGER' \
+          "$SCHEMA" || true
+
+        echo "===== AUTH AND STORAGE REFERENCES ====="
+
+        for TERM in \
+          'auth\.' \
+          'storage\.' \
+          'auth.uid' \
+          'auth.users' \
+          'auth.sessions' \
+          'auth.mfa_factors' \
+          'storage.objects'
         do
-          COUNT=$(
-            (grep -RciE "$PATTERN" "$EXTRACT_DIR" \
-              --include="*.sql" || true) |
-              awk -F: '{s+=$NF} END {print s+0}'
-          )
-
-          echo "$PATTERN: $COUNT"
+          echo "--- $TERM ---"
+          grep -Ein "$TERM" "$SCHEMA" "$DATA" | head -30 || true
         done
 
-        echo "===== SUPABASE DEPENDENCIES ====="
+        echo "===== ROLE DEFINITIONS ====="
 
-        grep -RniE \
-          'auth\.|storage\.|auth.uid|auth.role|auth.jwt|supabase_realtime|service_role|authenticated|anon' \
-          "$EXTRACT_DIR" --include="*.sql" | head -100 || true
+        cat "$ROLES"
 
-        echo "===== EXTENSIONS AND SCHEMAS ====="
+        echo "===== EXTERNAL SCHEMA REFERENCES ====="
 
-        grep -RniE \
-          'CREATE EXTENSION|CREATE SCHEMA' \
-          "$EXTRACT_DIR" --include="*.sql" || true
+        grep -Ein \
+          '(auth|storage|extensions|realtime)\.' \
+          "$SCHEMA" | head -100 || true
 
-        echo "===== INVENTORY COMPLETED ====="
-
-        echo "READ-ONLY INSPECTION COMPLETED."
+        echo "===== INVENTORY COMPLETE ====="
         echo "No SQL was executed."
         echo "No database connection was made."
+        echo "No production credentials were used."
 
 artifacts:
   files: []
