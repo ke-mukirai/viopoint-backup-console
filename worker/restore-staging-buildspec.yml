@@ -16,7 +16,9 @@ phases:
         echo "Starting read-only SQL inventory."
 
         WORK_DIR="$(mktemp -d)"
-        trap 'rm -rf "$WORK_DIR"' EXIT
+        CONTAINER_NAME="vpa-restore-test-$$"
+
+        trap 'docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true; rm -rf "$WORK_DIR"' EXIT
 
         ARCHIVE="$WORK_DIR/backup.tar.gz"
         EXTRACT_DIR="$WORK_DIR/extracted"
@@ -61,35 +63,25 @@ phases:
         }
 
         echo "Tables: $(count_pattern 'CREATE TABLE' "$SCHEMA")"
-
         echo "Functions: $(count_pattern 'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?FUNCTION' "$SCHEMA")"
-
         echo "Triggers: $(count_pattern 'CREATE[[:space:]]+(CONSTRAINT[[:space:]]+)?TRIGGER' "$SCHEMA")"
-
         echo "Policies: $(count_pattern 'CREATE POLICY' "$SCHEMA")"
-
         echo "Indexes: $(count_pattern 'CREATE[[:space:]]+(UNIQUE[[:space:]]+)?INDEX' "$SCHEMA")"
-
         echo "Types: $(count_pattern 'CREATE TYPE' "$SCHEMA")"
-
         echo "Extensions: $(count_pattern 'CREATE EXTENSION' "$SCHEMA")"
-
         echo "Schemas: $(count_pattern 'CREATE SCHEMA' "$SCHEMA")"
 
         echo "===== FUNCTION DEFINITIONS ====="
-
         grep -Ein \
           'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?FUNCTION' \
           "$SCHEMA" || true
 
         echo "===== TRIGGER DEFINITIONS ====="
-
         grep -Ein \
           'CREATE[[:space:]]+(CONSTRAINT[[:space:]]+)?TRIGGER' \
           "$SCHEMA" || true
 
         echo "===== AUTH AND STORAGE REFERENCES ====="
-
         for TERM in \
           'auth\.' \
           'storage\.' \
@@ -104,19 +96,52 @@ phases:
         done
 
         echo "===== ROLE DEFINITIONS ====="
-
         cat "$ROLES"
 
         echo "===== EXTERNAL SCHEMA REFERENCES ====="
-
         grep -Ein \
           '(auth|storage|extensions|realtime)\.' \
           "$SCHEMA" | head -100 || true
 
+        echo "===== DOCKER TEST ====="
+        docker --version
+        docker info
+
+        echo "===== START DISPOSABLE POSTGRESQL 17 ====="
+
+        docker run -d \
+          --name "$CONTAINER_NAME" \
+          -e POSTGRES_PASSWORD='temporary-test-only' \
+          -e POSTGRES_DB=restore_test \
+          postgres:17
+
+        READY=0
+
+        for i in $(seq 1 30); do
+          if docker exec "$CONTAINER_NAME" \
+            pg_isready -U postgres -d restore_test >/dev/null 2>&1; then
+            READY=1
+            break
+          fi
+          sleep 2
+        done
+
+        if [ "$READY" -ne 1 ]; then
+          echo "ERROR: Disposable PostgreSQL did not become ready."
+          docker logs "$CONTAINER_NAME" || true
+          exit 1
+        fi
+
+        docker exec "$CONTAINER_NAME" \
+          psql -U postgres -d restore_test -c "SELECT version();"
+
+        echo "Disposable PostgreSQL 17 test passed."
+
         echo "===== INVENTORY COMPLETE ====="
-        echo "No SQL was executed."
-        echo "No database connection was made."
-        echo "No production credentials were used."
+        echo "Backup checksum verified."
+        echo "No backup SQL was executed."
+        echo "No production database connection was made."
+        echo "Disposable PostgreSQL container will be removed."
 
 artifacts:
   files: []
