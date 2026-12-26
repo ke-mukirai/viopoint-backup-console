@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2b">
+  <title>VioPoint Backup Console</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <section class="login-screen" id="login-screen">
+    <form class="login-card" id="login-form">
+      <div class="brand"><div class="brand-mark">V</div><div><strong>VioPoint</strong><span>BACKUP CONSOLE</span></div></div>
+      <p class="eyebrow">SECURE ADMIN ACCESS</p>
+      <h1>Sign in</h1>
+      <p class="sub">Use your existing VioPoint platform administrator account.</p>
+      <label for="login-email">Email address</label>
+      <input id="login-email" type="email" autocomplete="username" required>
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit" id="login-submit">Sign in securely</button>
+      <p class="login-error" id="login-error" role="alert"></p>
+      <small>Access is checked against VioPoint's platform administrator registry. No database password is used here.</small>
+    </form>
+  </section>
+  <div class="shell" id="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">V</div><div><strong>VioPoint</strong><span>BACKUP CONSOLE</span></div></div>
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav active" data-view="overview"><span>▦</span> Overview</button>
+      <button class="nav" data-view="backups"><span>◷</span> Backup history</button>
+      <button class="nav" data-view="schools"><span>⌂</span> School backups</button>
+      <button class="nav" data-view="restore"><span>↶</span> Restore centre</button>
+      <div class="side-bottom">
+        <div class="secure-note"><span class="lock">▣</span><div><b>Private workspace</b><small>Admin access required</small></div></div>
+        <div class="user"><div class="avatar">VA</div><div><b id="user-email">Administrator</b><small>Authenticated session</small></div><button class="text-btn" id="logout">Sign out</button></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="crumb">VioPoint <span>/</span> <b id="crumb">Overview</b></div><div class="top-actions"><span class="env"><i></i> SECURE SESSION</span><button class="icon-btn" title="Refresh" id="refresh">↻</button></div></header>
+      <section class="content">
+        <div class="welcome"><div><p class="eyebrow">BACKUP &amp; RECOVERY</p><h1 id="page-title">Overview</h1><p class="sub" id="page-sub">A central place to protect and recover VioPoint school data.</p></div><button class="primary" id="new-backup">＋ Create backup</button></div>
+        <div class="notice"><span class="notice-icon">!</span><div><b>Backup service status</b><p>Exports are enabled only after the API and worker are deployed. Restore execution remains locked until isolated recovery tests are approved.</p></div><span class="pill amber">SETUP REQUIRED</span></div>
+        <div class="stats">
+          <article class="stat"><div class="stat-head"><span>Total backups</span><span class="stat-icon">▤</span></div><strong id="total-backups">—</strong><small>Available after API connection</small></article>
+          <article class="stat"><div class="stat-head"><span>Last backup stored</span><span class="stat-icon">✓</span></div><strong class="small-value" id="last-backup">Not available</strong><small>SHA-256 checked; restore test pending</small></article>
+          <article class="stat"><div class="stat-head"><span>Protected schools</span><span class="stat-icon">⌂</span></div><strong id="school-count">—</strong><small>Loaded from VioPoint API</small></article>
+          <article class="stat"><div class="stat-head"><span>Storage used</span><span class="stat-icon">▧</span></div><strong id="storage-used">—</strong><small>Private backup vault</small></article>
+        </div>
+        <div class="grid-main">
+          <section class="panel">
+            <div class="panel-head"><div><h2>Recent backup activity</h2><p>Latest full-project and school-level backups</p></div><button class="text-btn" data-go="backups">View history →</button></div>
+            <div class="table-wrap"><table><thead><tr><th>BACKUP</th><th>TYPE</th><th>DATE</th><th>STATUS</th></tr></thead><tbody id="recent-rows"><tr><td colspan="4" class="empty">No backup records yet. Connect the API to load history.</td></tr></tbody></table></div>
+          </section>
+          <section class="panel schedule">
+            <div class="panel-head"><div><h2>Backup schedule</h2><p>Automated protection plan</p></div><span class="pill blue">PLANNED</span></div>
+            <div class="schedule-line"><div class="schedule-icon">◷</div><div><b>Every 3 days</b><small>Full-project database backup</small></div></div>
+            <div class="schedule-line"><div class="schedule-icon">⌂</div><div><b>On demand</b><small>Individual school backup</small></div></div>
+            <div class="schedule-line"><div class="schedule-icon">∞</div><div><b>Indefinite retention</b><small>Manual deletion only</small></div></div>
+            <div class="schedule-foot">Database only · Supabase Storage files excluded</div>
+          </section>
+        </div>
+        <section class="panel quick">
+          <div class="panel-head"><div><h2>Recovery tools</h2><p>Restore only after reviewing the selected backup.</p></div></div>
+          <div class="quick-grid">
+            <button class="quick-card" data-go="restore"><span class="quick-icon">↶</span><b>Restore a full project</b><small>Recover the database from a verified full backup.</small><span class="quick-link">Open restore centre →</span></button>
+            <button class="quick-card" data-go="schools"><span class="quick-icon">⌂</span><b>Restore one school</b><small>Replace one school's data without affecting other schools.</small><span class="quick-link">Browse schools →</span></button>
+            <button class="quick-card" data-go="backups"><span class="quick-icon">▤</span><b>Browse backup history</b><small>Review dates, sizes, checksums and job results.</small><span class="quick-link">View all backups →</span></button>
+          </div>
+        </section>
+        <footer>VioPoint Backup Console <span>·</span> Private database recovery workspace</footer>
+      </section>
+    </main>
+  </div>
+  <div class="modal-backdrop" id="modal" hidden><section class="modal"><button class="modal-close" id="modal-close">×</button><p class="eyebrow">BACKUP ACTION</p><h2 id="modal-title">Create backup</h2><p id="modal-copy">Choose the backup scope. Real backup execution becomes available after the secure API is connected.</p><div id="modal-body"></div><div class="modal-actions"><button class="secondary" id="cancel">Cancel</button><button class="primary" id="modal-action">Continue</button></div></section></div>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
