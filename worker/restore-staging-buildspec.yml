@@ -106,6 +106,14 @@ phases:
           grep -Ein "$TERM" "$SCHEMA" "$DATA" | head -30 || true
         done
 
+        echo "===== FULL AUTH AND STORAGE FUNCTION CONTEXT ====="
+
+        grep -Ein -B 15 -A 60 \
+          'auth\.|storage\.' \
+          "$SCHEMA" || true
+
+        echo "===== END FUNCTION CONTEXT ====="
+
         echo "===== ROLE DEFINITIONS ====="
 
         cat "$ROLES"
@@ -172,6 +180,7 @@ phases:
         echo "===== PREFLIGHT COMPLETE ====="
         echo "Backup checksum verified."
         echo "SQL files inspected."
+        echo "Auth and Storage function context printed."
         echo "Potentially destructive statements listed for review."
         echo "No backup SQL was executed."
         echo "No backup roles were imported."
