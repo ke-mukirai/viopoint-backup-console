@@ -14,3 +14,6 @@
 .login-error{font-size:10px;color:#a33d3d;min-height:14px;margin:10px 0 0}
 .user{flex-wrap:wrap}.user .text-btn{margin-left:auto;color:#b9c7d5}
 @media(max-width:680px){.login-card{padding:25px}}
+.modal-backdrop[hidden] {
+  display: none !important;
+}
